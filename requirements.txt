@@ -16,6 +16,8 @@ colorama==0.4.6 ; sys_platform == 'win32'
     #   uvicorn
 fastapi==0.136.3
     # via claude-test
+greenlet==3.5.3 ; platform_machine == 'AMD64' or platform_machine == 'WIN32' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'ppc64le' or platform_machine == 'win32' or platform_machine == 'x86_64'
+    # via sqlalchemy
 h11==0.16.0
     # via uvicorn
 httptools==0.8.0
@@ -23,13 +25,21 @@ httptools==0.8.0
 idna==3.18
     # via anyio
 pydantic==2.13.4
-    # via fastapi
+    # via
+    #   fastapi
+    #   sqlmodel
 pydantic-core==2.46.4
     # via pydantic
 python-dotenv==1.2.2
     # via uvicorn
 pyyaml==6.0.3
     # via uvicorn
+segno==1.6.6
+    # via claude-test
+sqlalchemy==2.0.51
+    # via sqlmodel
+sqlmodel==0.0.39
+    # via claude-test
 starlette==1.2.1
     # via fastapi
 typing-extensions==4.15.0
@@ -37,6 +47,8 @@ typing-extensions==4.15.0
     #   fastapi
     #   pydantic
     #   pydantic-core
+    #   sqlalchemy
+    #   sqlmodel
     #   typing-inspection
 typing-inspection==0.4.2
     # via

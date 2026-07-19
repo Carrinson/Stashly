@@ -1,17 +1,21 @@
 # URL Shortener
 
-A simple URL shortener built with FastAPI and a vanilla HTML/JS frontend. Shorten links, use custom aliases, and track click counts.
+A simple URL shortener built with FastAPI and a vanilla HTML/JS frontend. Shorten links, use custom aliases, track click counts, set expiration dates, and generate QR codes.
 
 ## Features
 
 - Shorten any URL, with an optional custom alias
 - Redirect via short link with click tracking
+- Optional link expiration (1–365 days); expired links return `410 Gone`
+- QR code (SVG) for every short link
 - List and delete existing links
-- No database — in-memory storage, no build step for the frontend
+- SQLite persistence — links survive restarts
+- No build step for the frontend
 
 ## Tech Stack
 
-- **Backend:** FastAPI, served with Uvicorn
+- **Backend:** FastAPI + SQLModel (SQLite), served with Uvicorn
+- **QR codes:** [segno](https://segno.readthedocs.io/) (pure Python, SVG output)
 - **Frontend:** Plain HTML/CSS/JS, served directly by FastAPI via `StaticFiles`
 - **Package management:** [uv](https://docs.astral.sh/uv/)
 
@@ -38,12 +42,15 @@ Open [http://localhost:8000](http://localhost:8000) for the app, or [http://loca
 
 ## API
 
-| Method | Path             | Description                                  |
-|--------|------------------|-----------------------------------------------|
-| POST   | `/api/shorten`   | Body: `{"url": "...", "alias": "optional"}`   |
-| GET    | `/r/{code}`      | Redirects to the original URL, counts clicks |
-| GET    | `/api/urls`      | Lists all shortened links                     |
-| DELETE | `/api/r/{code}`  | Deletes a shortened link                      |
+| Method | Path             | Description                                                                  |
+|--------|------------------|------------------------------------------------------------------------------|
+| POST   | `/api/shorten`   | Body: `{"url": "...", "alias": "optional", "expires_in_days": 7}` (alias and expiry optional) |
+| GET    | `/r/{code}`      | Redirects to the original URL, counts clicks; `410` if expired               |
+| GET    | `/api/urls`      | Lists all shortened links (includes clicks, expiry, expired flag)            |
+| GET    | `/api/qr/{code}` | Returns an SVG QR code for the short link                                    |
+| DELETE | `/api/r/{code}`  | Deletes a shortened link                                                     |
+
+Links are stored in `shorty.db` (SQLite) next to `main.py`.
 
 ## Deployment
 

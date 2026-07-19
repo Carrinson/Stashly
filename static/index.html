@@ -13,6 +13,7 @@
     <form id="shorten-form">
       <input type="url" id="url-input" placeholder="https://example.com/very/long/url" required />
       <input type="text" id="alias-input" placeholder="custom alias (optional)" />
+      <input type="number" id="expiry-input" placeholder="expires in days (optional)" min="1" max="365" />
       <button type="submit">Shorten</button>
     </form>
 
@@ -25,6 +26,7 @@
           <th>Short Link</th>
           <th>Original URL</th>
           <th>Clicks</th>
+          <th>Expires</th>
           <th></th>
         </tr>
       </thead>

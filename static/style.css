@@ -46,6 +46,10 @@ input {
   flex: 1 1 30%;
 }
 
+#expiry-input {
+  flex: 1 1 30%;
+}
+
 button {
   background: #4f7cff;
   color: white;
@@ -98,4 +102,28 @@ td a {
 
 .delete-btn:hover {
   background: #2e323c;
+}
+
+.qr-btn {
+  background: transparent;
+  color: #6bff95;
+  padding: 0.25rem 0.5rem;
+}
+
+.qr-btn:hover {
+  background: #2e323c;
+}
+
+.qr-img {
+  width: 160px;
+  height: 160px;
+  background: white;
+  border-radius: 6px;
+  padding: 8px;
+}
+
+tr.expired td,
+tr.expired td a {
+  color: #6b7280;
+  text-decoration: line-through;
 }
