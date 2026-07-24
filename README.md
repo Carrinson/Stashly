@@ -1,23 +1,34 @@
-# URL Shortener
+# SHORTY
 
-A simple URL shortener built with FastAPI and a vanilla HTML/JS frontend. Shorten links, use custom aliases, track click counts, set expiration dates, and generate QR codes.
+A URL shortener + link-in-bio app built with FastAPI and a vanilla HTML/JS frontend. Shorten links, save bookmarks, and publish a mini portfolio page at `/u/yourname`.
 
 ## Features
 
-- Shorten any URL, with an optional custom alias
-- Redirect via short link with click tracking
-- Optional link expiration (1–365 days); expired links return `410 Gone`
+**Shortener**
+- Shorten any URL, with an optional custom alias and expiration (1–365 days)
+- Redirect with click tracking; expired links return `410 Gone`
 - QR code (SVG) for every short link
-- List and delete existing links
-- SQLite persistence — links survive restarts
-- No build step for the frontend
+- Logged-in users own their links (only they can delete them); anonymous shortening still works
+
+**Accounts**
+- Email + password signup/login (bcrypt-hashed, signed session cookies)
+- Optional "Continue with Google" (enabled when `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` env vars are set)
+
+**Bookmarks**
+- Save links with a title and note, private to your account
+
+**Mini portfolio** (public at `/u/username`)
+- Display name, About section, and one custom section (you pick its title + content)
+- Works list: website/blog links, pictures, videos, or YouTube videos
+- Per-work choice: preview/play inline (YouTube embeds play on the page) or plain link out
 
 ## Tech Stack
 
 - **Backend:** FastAPI + SQLModel (SQLite), served with Uvicorn
+- **Auth:** bcrypt, itsdangerous session cookies, Authlib (Google OAuth)
 - **QR codes:** [segno](https://segno.readthedocs.io/) (pure Python, SVG output)
-- **Frontend:** Plain HTML/CSS/JS, served directly by FastAPI via `StaticFiles`
-- **Package management:** [uv](https://docs.astral.sh/uv/)
+- **Frontend:** React + Vite (in `frontend/`), built into `static/` and served by FastAPI via `StaticFiles`
+- **Package management:** [uv](https://docs.astral.sh/uv/) (Python), npm (frontend)
 
 ## Getting Started
 
@@ -25,11 +36,13 @@ A simple URL shortener built with FastAPI and a vanilla HTML/JS frontend. Shorte
 
 - Python 3.13+
 - [uv](https://docs.astral.sh/uv/getting-started/installation/)
+- Node.js 20+ (for the frontend)
 
 ### Setup
 
 ```bash
 uv sync
+cd frontend && npm install && npm run build && cd ..
 ```
 
 ### Run locally
@@ -40,17 +53,42 @@ uv run uvicorn main:app --reload
 
 Open [http://localhost:8000](http://localhost:8000) for the app, or [http://localhost:8000/docs](http://localhost:8000/docs) for the interactive API docs.
 
+### Frontend development (hot reload)
+
+Run the backend on port 8000 (as above), then in a second terminal:
+
+```bash
+cd frontend && npm run dev
+```
+
+Open the Vite dev server at [http://localhost:5173](http://localhost:5173) — `/api` and `/r` requests are proxied to the backend. Run `npm run build` when done to refresh `static/` for the FastAPI-served version.
+
 ## API
+
+**Auth** — `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `GET /api/auth/providers`, `GET /api/auth/google` (+ callback)
+
+**Shortener**
 
 | Method | Path             | Description                                                                  |
 |--------|------------------|------------------------------------------------------------------------------|
-| POST   | `/api/shorten`   | Body: `{"url": "...", "alias": "optional", "expires_in_days": 7}` (alias and expiry optional) |
+| POST   | `/api/shorten`   | Body: `{"url": "...", "alias": "optional", "expires_in_days": 7}`; owned by you if logged in |
 | GET    | `/r/{code}`      | Redirects to the original URL, counts clicks; `410` if expired               |
-| GET    | `/api/urls`      | Lists all shortened links (includes clicks, expiry, expired flag)            |
+| GET    | `/api/urls`      | Lists **your** shortened links (login required)                              |
 | GET    | `/api/qr/{code}` | Returns an SVG QR code for the short link                                    |
-| DELETE | `/api/r/{code}`  | Deletes a shortened link                                                     |
+| DELETE | `/api/r/{code}`  | Deletes a link (owner-only for owned links)                                  |
 
-Links are stored in `shorty.db` (SQLite) next to `main.py`.
+**Bookmarks** — `GET/POST /api/bookmarks`, `PUT/DELETE /api/bookmarks/{id}` (login required)
+
+**Portfolio** — `GET/PUT /api/portfolio/me`, `POST /api/portfolio/me/works`, `PUT/DELETE /api/portfolio/me/works/{id}`, public: `GET /api/portfolio/{username}` and page at `/u/{username}`
+
+Everything is stored in `shorty.db` (SQLite) next to `main.py`.
+
+## Environment variables
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `SECRET_KEY` | in production | Signs session cookies (defaults to a dev value locally) |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | optional | Enables "Continue with Google" (add `https://your-domain/api/auth/google/callback` as an authorized redirect URI in Google Cloud Console) |
 
 ## Deployment
 

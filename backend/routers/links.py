@@ -1,42 +1,21 @@
 import io
 import re
 import secrets
-from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
 import segno
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, HttpUrl, field_validator
-from sqlmodel import Field, Session, SQLModel, create_engine, select
+from sqlmodel import Session, select
 
-DATABASE_URL = "sqlite:///shorty.db"
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+from db import get_session
+from models import Link, User
+from security import get_current_user, get_current_user_optional
+
+router = APIRouter(tags=["links"])
 
 ALIAS_RE = re.compile(r"^[A-Za-z0-9_-]{3,32}$")
-
-
-class Link(SQLModel, table=True):
-    code: str = Field(primary_key=True)
-    url: str
-    clicks: int = 0
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    expires_at: datetime | None = None
-
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    SQLModel.metadata.create_all(engine)
-    yield
-
-
-app = FastAPI(title="URL Shortener", lifespan=lifespan)
-
-
-def get_session():
-    with Session(engine) as session:
-        yield session
 
 
 class ShortenRequest(BaseModel):
@@ -84,8 +63,12 @@ def link_to_dict(link: Link) -> dict:
     }
 
 
-@app.post("/api/shorten", status_code=201)
-def shorten(body: ShortenRequest, session: Session = Depends(get_session)):
+@router.post("/api/shorten", status_code=201)
+def shorten(
+    body: ShortenRequest,
+    session: Session = Depends(get_session),
+    user: User | None = Depends(get_current_user_optional),
+):
     if body.alias:
         if session.get(Link, body.alias):
             raise HTTPException(status_code=409, detail="Alias already taken")
@@ -99,29 +82,34 @@ def shorten(body: ShortenRequest, session: Session = Depends(get_session)):
     if body.expires_in_days:
         expires_at = datetime.now(timezone.utc) + timedelta(days=body.expires_in_days)
 
-    link = Link(code=code, url=str(body.url), expires_at=expires_at)
+    link = Link(code=code, url=str(body.url), expires_at=expires_at, owner_id=user.id if user else None)
     session.add(link)
     session.commit()
     session.refresh(link)
     return link_to_dict(link)
 
 
-@app.get("/api/urls")
-def list_urls(session: Session = Depends(get_session)):
-    links = session.exec(select(Link).order_by(Link.created_at.desc())).all()
+@router.get("/api/urls")
+def list_urls(session: Session = Depends(get_session), user: User = Depends(get_current_user)):
+    links = session.exec(
+        select(Link).where(Link.owner_id == user.id).order_by(Link.created_at.desc())
+    ).all()
     return [link_to_dict(link) for link in links]
 
 
-@app.delete("/api/r/{code}", status_code=204)
-def delete(code: str, session: Session = Depends(get_session)):
+@router.delete("/api/r/{code}", status_code=204)
+def delete(code: str, session: Session = Depends(get_session), user: User = Depends(get_current_user)):
     link = session.get(Link, code)
     if not link:
         raise HTTPException(status_code=404, detail="Short code not found")
+    # ownerless (legacy/anonymous) links stay deletable; owned links are owner-only
+    if link.owner_id is not None and link.owner_id != user.id:
+        raise HTTPException(status_code=403, detail="Not your link")
     session.delete(link)
     session.commit()
 
 
-@app.get("/api/qr/{code}")
+@router.get("/api/qr/{code}")
 def qr_code(code: str, request: Request, session: Session = Depends(get_session)):
     link = session.get(Link, code)
     if not link:
@@ -132,7 +120,7 @@ def qr_code(code: str, request: Request, session: Session = Depends(get_session)
     return Response(content=buf.getvalue(), media_type="image/svg+xml")
 
 
-@app.get("/r/{code}")
+@router.get("/r/{code}")
 def redirect(code: str, session: Session = Depends(get_session)):
     link = session.get(Link, code)
     if not link:
@@ -143,6 +131,3 @@ def redirect(code: str, session: Session = Depends(get_session)):
     session.add(link)
     session.commit()
     return RedirectResponse(url=link.url, status_code=307)
-
-
-app.mount("/", StaticFiles(directory="static", html=True), name="static")

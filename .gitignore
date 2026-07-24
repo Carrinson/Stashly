@@ -14,5 +14,18 @@ wheels/
 .env.*
 shorty.db
 
+# Frontend
+node_modules/
+static/
+
+# Test artifacts
+cookies*.txt
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
 # Logs
 *.log

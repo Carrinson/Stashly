@@ -1,0 +1,12 @@
+providers = ["python", "node"]
+
+# Python deps live in backend/, frontend build output goes to backend/static
+[phases.install]
+cmds = [
+  "python -m venv /opt/venv",
+  ". /opt/venv/bin/activate && pip install -r backend/requirements.txt",
+  "cd frontend && npm ci",
+]
+
+[phases.build]
+cmds = ["cd frontend && npm run build"]
