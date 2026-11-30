@@ -1,0 +1,7 @@
+# Stashly is a monorepo. The real dependency list lives in backend/requirements.txt
+# (generated from backend/pyproject.toml via `uv export`).
+#
+# This root file exists so platform stack-detection (Pxxl, Render, Heroku-style
+# builders) identifies the project as Python. pip resolves the -r path below
+# relative to THIS file, so there is one source of truth and nothing to keep in sync.
+-r backend/requirements.txt

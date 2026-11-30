@@ -13,6 +13,8 @@ into `backend/static/`, and only the FastAPI backend is served. The build theref
 
 Connect the GitHub repo (`Carrinson/Shorty`), branch `main`, and set:
 
+> **Stack detection:** the repo root carries a `requirements.txt` that simply does `-r backend/requirements.txt`, plus a `Procfile`. They exist so the platform recognises this as a Python project — the real dependency list stays in `backend/` with no duplication. If the UI still asks, choose **Python** manually.
+
 **Build command**
 ```
 pip install -r backend/requirements.txt && cd frontend && npm ci && npm run build
@@ -79,6 +81,7 @@ link from there to test the flow before wiring up real email.
 
 | Symptom in the log | Cause | Fix |
 |---|---|---|
+| `project creation failed: language required` | No language manifest at the repo root (everything is under `backend/`/`frontend/`) | Root `requirements.txt` + `Procfile` are committed for this. Pull latest; if asked, pick **Python** |
 | `npm: not found` / `node: not found` | Builder has no Node | Pxxl can't do the dual build — see Fallbacks |
 | `RuntimeError: Directory 'static' does not exist` | Frontend build didn't run or failed | Check the build command ran `npm run build`; it must finish before start |
 | `ModuleNotFoundError: No module named 'config'` (or `email_service`) | A needed file wasn't committed | `git status`, commit the untracked file, push |
