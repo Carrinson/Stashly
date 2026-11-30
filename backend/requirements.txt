@@ -70,6 +70,8 @@ pyyaml==6.0.3
     # via uvicorn
 segno==1.6.6
     # via claude-test
+sendbyte==0.2.1
+    # via claude-test
 sqlalchemy==2.0.51
     # via sqlmodel
 sqlmodel==0.0.39

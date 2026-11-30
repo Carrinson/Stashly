@@ -28,8 +28,21 @@ export default function Login() {
   }
 
   return (
-    <main className="narrow">
-      <h1><Link to="/" className="brand">SHORTY</Link></h1>
+    <main className="auth-split">
+      <div className="auth-copy">
+        <Link to="/" className="brand">
+          <span className="brand-mark">S</span>
+          <span className="brand-name">Stashly</span>
+        </Link>
+        <h2>
+          Welcome back.<br />
+          <span className="italic-warm">Your links missed you.</span>
+        </h2>
+        <p>
+          Free forever for personal use. One account covers short links, bookmarks
+          and your public page.
+        </p>
+      </div>
 
       <div className="card">
         <div className="tabs">
@@ -51,9 +64,18 @@ export default function Login() {
               })
             }
           >
-            <input type="email" name="email" placeholder="email" required />
-            <input type="password" name="password" placeholder="password" required />
-            <button type="submit">Log in</button>
+            <div className="field">
+              <label>Email</label>
+              <input type="email" name="email" placeholder="you@example.com" required />
+            </div>
+            <div className="field">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                <label>Password</label>
+                <Link to="/forgot" style={{ fontSize: 12.5 }}>Forgot password?</Link>
+              </div>
+              <input type="password" name="password" placeholder="••••••••" required />
+            </div>
+            <button type="submit" className="btn btn-primary btn-block">Log in</button>
           </form>
         ) : (
           <form
@@ -66,21 +88,36 @@ export default function Login() {
               })
             }
           >
-            <input type="email" name="email" placeholder="email" required />
-            <input type="text" name="username" placeholder="username (3-32 chars)" required />
-            <input type="password" name="password" placeholder="password (min 8 chars)" required />
-            <button type="submit">Create account</button>
+            <div className="field">
+              <label>Email</label>
+              <input type="email" name="email" placeholder="you@example.com" required />
+            </div>
+            <div className="field">
+              <label>Username</label>
+              <input type="text" name="username" placeholder="3–32 chars" required />
+            </div>
+            <div className="field">
+              <label>Password</label>
+              <input type="password" name="password" placeholder="min 8 chars" required />
+            </div>
+            <button type="submit" className="btn btn-primary btn-block">Create account</button>
           </form>
         )}
 
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" style={{ marginTop: 12 }}>{error}</p>}
 
         {googleEnabled && (
           <>
             <div className="divider">or</div>
-            <a href="/api/auth/google" className="google-btn">Continue with Google</a>
+            <a href="/api/auth/google" className="google-btn">
+              <span className="google-g" />
+              Continue with Google
+            </a>
           </>
         )}
+        <p className="muted" style={{ textAlign: "center", marginTop: 14 }}>
+          By continuing you agree to the Terms and Privacy Policy.
+        </p>
       </div>
     </main>
   );

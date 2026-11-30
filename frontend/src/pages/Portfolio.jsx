@@ -33,10 +33,8 @@ function WorkCard({ work }) {
 
   return (
     <div className="work">
-      <h4>
-        <a href={work.url} target="_blank" rel="noreferrer">{work.title}</a>
-      </h4>
-      {work.description && <p className="muted">{work.description}</p>}
+      <h4><a href={work.url} target="_blank" rel="noreferrer">{work.title}</a></h4>
+      {work.description && <p className="muted work-desc">{work.description}</p>}
       {media}
     </div>
   );
@@ -54,53 +52,63 @@ export default function Portfolio() {
         return;
       }
       setData(data);
-      document.title = `${data.profile.display_name || data.username} — SHORTY`;
+      document.title = `${data.profile.display_name || data.username} — Stashly`;
     });
   }, [username]);
 
   if (notFound) {
     return (
       <main className="narrow">
-        <p className="hint"><Link to="/" className="brand">SHORTY</Link></p>
-        <h1>404</h1>
-        <p>No such user.</p>
+        <p className="hint"><Link to="/" className="brand"><span className="brand-mark">S</span><span className="brand-name">Stashly</span></Link></p>
+        <h1 className="serif">404</h1>
+        <p className="hint">No such user.</p>
       </main>
     );
   }
 
-  if (!data) return null;
+  if (!data) return <main />;
 
   const p = data.profile;
+  const name = p.display_name || data.username;
+  const initial = name[0].toUpperCase();
 
   return (
-    <main className="narrow">
-      <p className="hint"><Link to="/" className="brand">SHORTY</Link></p>
-
-      <h1>{p.display_name || data.username}</h1>
-      <p className="muted">@{data.username}</p>
-
-      {p.about && (
-        <section>
-          <h3>About</h3>
-          <p>{p.about}</p>
-        </section>
-      )}
+    <main className="portfolio">
+      <div className="portfolio-top">
+        <div className="portfolio-avatar">{initial}</div>
+        <h1>{name}</h1>
+        <div className="portfolio-handle">@{data.username}</div>
+        {p.about && <p className="portfolio-about">{p.about}</p>}
+      </div>
 
       {p.custom_title && p.custom_content && (
-        <section>
+        <section className="portfolio-section">
           <h3>{p.custom_title}</h3>
-          <p>{p.custom_content}</p>
+          <p className="custom-content">{p.custom_content}</p>
         </section>
       )}
 
       {data.works.length > 0 && (
-        <section>
+        <section className="portfolio-section">
           <h3>Works</h3>
           {data.works.map((w) => (
             <WorkCard key={w.id} work={w} />
           ))}
         </section>
       )}
+
+      {p.contacts?.length > 0 && (
+        <section className="portfolio-section">
+          <h3>Contact me</h3>
+          <ul className="contact-list">
+            {p.contacts.map((c, i) => (
+              <li key={i}><a href={c.url} target="_blank" rel="noreferrer">{c.label}</a></li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <p className="made-with">made with <Link to="/">Stashly</Link></p>
     </main>
   );
 }

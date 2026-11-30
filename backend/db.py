@@ -12,9 +12,20 @@ def get_session():
 
 def init_db():
     SQLModel.metadata.create_all(engine)
-    # naive migration: add owner_id to pre-v3 link table if missing
+    # naive migrations: add columns that older databases are missing
     with engine.connect() as conn:
-        cols = [row[1] for row in conn.execute(text("PRAGMA table_info(link)"))]
-        if "owner_id" not in cols:
+        link_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(link)"))]
+        if "owner_id" not in link_cols:
             conn.execute(text("ALTER TABLE link ADD COLUMN owner_id INTEGER"))
-            conn.commit()
+        bookmark_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(bookmark)"))]
+        if "section_id" not in bookmark_cols:
+            conn.execute(text("ALTER TABLE bookmark ADD COLUMN section_id INTEGER"))
+        user_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(user)"))]
+        if "email_verified" not in user_cols:
+            conn.execute(text("ALTER TABLE user ADD COLUMN email_verified BOOLEAN DEFAULT 0"))
+        profile_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(profile)"))]
+        for i in (1, 2, 3):
+            if f"contact{i}_label" not in profile_cols:
+                conn.execute(text(f"ALTER TABLE profile ADD COLUMN contact{i}_label VARCHAR"))
+                conn.execute(text(f"ALTER TABLE profile ADD COLUMN contact{i}_url VARCHAR"))
+        conn.commit()

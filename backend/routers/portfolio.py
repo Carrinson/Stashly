@@ -9,11 +9,17 @@ from security import get_current_user
 router = APIRouter(prefix="/api/portfolio", tags=["portfolio"])
 
 
+class ContactIn(BaseModel):
+    label: str | None = None
+    url: str | None = None
+
+
 class ProfileIn(BaseModel):
     display_name: str | None = None
     about: str | None = None
     custom_title: str | None = None
     custom_content: str | None = None
+    contacts: list[ContactIn] = []
 
 
 class WorkIn(BaseModel):
@@ -33,11 +39,21 @@ class WorkIn(BaseModel):
 
 
 def profile_out(profile: Profile | None) -> dict:
+    contacts = []
+    if profile:
+        for label, url in (
+            (profile.contact1_label, profile.contact1_url),
+            (profile.contact2_label, profile.contact2_url),
+            (profile.contact3_label, profile.contact3_url),
+        ):
+            if label and url:
+                contacts.append({"label": label, "url": url})
     return {
         "display_name": profile.display_name if profile else None,
         "about": profile.about if profile else None,
         "custom_title": profile.custom_title if profile else None,
         "custom_content": profile.custom_content if profile else None,
+        "contacts": contacts,
     }
 
 
@@ -83,6 +99,13 @@ def update_profile(
     profile.about = body.about
     profile.custom_title = body.custom_title
     profile.custom_content = body.custom_content
+    # up to 3 contact slots; blank label/url clears that slot
+    slots = (body.contacts + [ContactIn(), ContactIn(), ContactIn()])[:3]
+    for i, contact in enumerate(slots, start=1):
+        label = (contact.label or "").strip() or None
+        url = (contact.url or "").strip() or None
+        setattr(profile, f"contact{i}_label", label if url else None)
+        setattr(profile, f"contact{i}_url", url if label else None)
     session.add(profile)
     session.commit()
     session.refresh(profile)

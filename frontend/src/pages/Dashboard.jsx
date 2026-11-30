@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { api, detailToText } from "../api";
+import { Link, useNavigate } from "react-router-dom";
+import { api } from "../api";
 import { useAuth } from "../useAuth";
 import LinksTab from "../components/LinksTab";
 import BookmarksTab from "../components/BookmarksTab";
 import PortfolioTab from "../components/PortfolioTab";
+import Landing from "../components/Landing";
 
 const TABS = [
   { id: "links", label: "My Links" },
@@ -12,89 +13,101 @@ const TABS = [
   { id: "portfolio", label: "My Page" },
 ];
 
-export default function Dashboard() {
-  const { user, loading, logout } = useAuth();
-  const [tab, setTab] = useState("links");
-  const [error, setError] = useState(null);
-  const [result, setResult] = useState(null);
-  const [linksVersion, setLinksVersion] = useState(0);
+function VerifyBanner() {
+  const [state, setState] = useState("idle");
 
-  async function shorten(e) {
-    e.preventDefault();
-    const form = e.target;
-    const body = { url: form.url.value };
-    if (form.alias.value.trim()) body.alias = form.alias.value.trim();
-    if (form.expiry.value) body.expires_in_days = parseInt(form.expiry.value, 10);
-
-    const { ok, data } = await api("/api/shorten", { method: "POST", body: JSON.stringify(body) });
-    if (!ok) {
-      setError(detailToText(data));
-      setResult(null);
-      return;
-    }
-    setError(null);
-    setResult(data.short_url);
-    form.reset();
-    setLinksVersion((v) => v + 1);
+  async function resend() {
+    setState("sending");
+    await api("/api/auth/verify/request", { method: "POST" });
+    setState("sent");
   }
 
   return (
+    <div className="banner">
+      <div className="banner-icon">!</div>
+      <span style={{ flex: 1 }}>Verify your email to enable your public page.</span>
+      {state === "sent" ? (
+        <span className="mono" style={{ fontSize: 13 }}>Sent — check your inbox.</span>
+      ) : (
+        <button className="link-btn" onClick={resend} disabled={state === "sending"}>
+          {state === "sending" ? "Sending…" : "Resend email"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export default function Dashboard() {
+  const { user, loading, logout } = useAuth();
+  const [tab, setTab] = useState("links");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const navigate = useNavigate();
+
+  function selectTab(id) {
+    setTab(id);
+    setMenuOpen(false);
+  }
+
+  async function handleLogout() {
+    await logout();
+    navigate("/login");
+  }
+
+  if (loading) return <main />;
+
+  if (!user) {
+    return (
+      <main>
+        <Landing />
+      </main>
+    );
+  }
+
+  const initial = (user.username || "?")[0].toUpperCase();
+
+  return (
     <main>
-      <header className="topbar">
-        <h1><Link to="/" className="brand">SHORTY</Link></h1>
-        <nav>
-          {user ? (
-            <>
-              <Link to={`/u/${user.username}`}>my page</Link>
-              <button className="link-btn" onClick={logout}>log out</button>
-            </>
-          ) : (
-            !loading && <Link to="/login">Log in</Link>
-          )}
+      <header className="appbar">
+        <Link to="/" className="brand">
+          <span className="brand-mark">S</span>
+          <span className="brand-name">Stashly</span>
+        </Link>
+
+        <button
+          className="menu-toggle"
+          aria-label="Menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((o) => !o)}
+        >
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+
+        <nav className={`navbar ${menuOpen ? "open" : ""}`}>
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              className={`nav-item ${tab === t.id ? "active" : ""}`}
+              onClick={() => selectTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+          <button className="nav-item nav-logout" onClick={handleLogout}>Log out</button>
         </nav>
+
+        <div className="appbar-right">
+          <span className="meta">@{user.username}</span>
+          <span className="avatar">{initial}</span>
+        </div>
       </header>
 
-      <form onSubmit={shorten}>
-        <input type="url" name="url" id="url-input" placeholder="https://example.com/very/long/url" required />
-        <input type="text" name="alias" id="alias-input" placeholder="custom alias (optional)" />
-        <input type="number" name="expiry" id="expiry-input" placeholder="expires in days (optional)" min="1" max="365" />
-        <button type="submit">Shorten</button>
-      </form>
+      {!user.email_verified && <VerifyBanner />}
 
-      {error && <p className="error">{error}</p>}
-      {result && (
-        <p className="result">
-          Short link:{" "}
-          <a href={result} target="_blank" rel="noreferrer">
-            {window.location.origin}{result}
-          </a>
-        </p>
-      )}
-
-      {!user && !loading && (
-        <p className="hint">
-          <Link to="/login">Log in</Link> to keep track of your links, save bookmarks, and build your page.
-        </p>
-      )}
-
-      {user && (
-        <div>
-          <div className="tabs">
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                className={`tab ${tab === t.id ? "active" : ""}`}
-                onClick={() => setTab(t.id)}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-          {tab === "links" && <LinksTab version={linksVersion} />}
-          {tab === "bookmarks" && <BookmarksTab />}
-          {tab === "portfolio" && <PortfolioTab />}
-        </div>
-      )}
+      {tab === "links" && <LinksTab />}
+      {tab === "bookmarks" && <BookmarksTab />}
+      {tab === "portfolio" && <PortfolioTab />}
     </main>
   );
 }

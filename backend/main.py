@@ -16,7 +16,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="SHORTY", lifespan=lifespan)
+app = FastAPI(title="Stashly", lifespan=lifespan)
 
 # SessionMiddleware is required by authlib for the OAuth state/nonce dance
 app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY)
@@ -29,7 +29,10 @@ app.include_router(portfolio.router)
 
 # SPA fallbacks — client-side routes served by the React app
 @app.get("/login")
-def login_page():
+@app.get("/forgot")
+@app.get("/reset")
+@app.get("/verify")
+def spa_page():
     return FileResponse("static/index.html")
 
 

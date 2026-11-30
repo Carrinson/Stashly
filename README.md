@@ -1,4 +1,4 @@
-# SHORTY
+# Stashly
 
 A URL shortener + link-in-bio app built with FastAPI and a vanilla HTML/JS frontend. Shorten links, save bookmarks, and publish a mini portfolio page at `/u/yourname`.
 
@@ -27,8 +27,25 @@ A URL shortener + link-in-bio app built with FastAPI and a vanilla HTML/JS front
 - **Backend:** FastAPI + SQLModel (SQLite), served with Uvicorn
 - **Auth:** bcrypt, itsdangerous session cookies, Authlib (Google OAuth)
 - **QR codes:** [segno](https://segno.readthedocs.io/) (pure Python, SVG output)
-- **Frontend:** React + Vite (in `frontend/`), built into `static/` and served by FastAPI via `StaticFiles`
+- **Frontend:** React + Vite (in `frontend/`), built into `backend/static/` and served by FastAPI via `StaticFiles`
 - **Package management:** [uv](https://docs.astral.sh/uv/) (Python), npm (frontend)
+
+## Project structure
+
+```
+SHORTY/
+├── backend/          # FastAPI app (self-contained Python project)
+│   ├── main.py       # app entry, routers, SPA fallback
+│   ├── db.py, models.py, security.py
+│   ├── routers/      # auth, links, bookmarks, portfolio
+│   ├── static/       # frontend build output (gitignored)
+│   ├── pyproject.toml, uv.lock, requirements.txt
+│   └── shorty.db     # SQLite (gitignored, local)
+├── frontend/         # React + Vite SPA
+│   └── src/          # pages, components, api.js, useAuth
+├── nixpacks.toml, railway.json, render.yaml   # deploy configs
+└── README.md, LICENSE, .gitignore
+```
 
 ## Getting Started
 
@@ -41,14 +58,14 @@ A URL shortener + link-in-bio app built with FastAPI and a vanilla HTML/JS front
 ### Setup
 
 ```bash
-uv sync
+cd backend && uv sync && cd ..
 cd frontend && npm install && npm run build && cd ..
 ```
 
 ### Run locally
 
 ```bash
-uv run uvicorn main:app --reload
+cd backend && uv run uvicorn main:app --reload
 ```
 
 Open [http://localhost:8000](http://localhost:8000) for the app, or [http://localhost:8000/docs](http://localhost:8000/docs) for the interactive API docs.
@@ -61,7 +78,7 @@ Run the backend on port 8000 (as above), then in a second terminal:
 cd frontend && npm run dev
 ```
 
-Open the Vite dev server at [http://localhost:5173](http://localhost:5173) — `/api` and `/r` requests are proxied to the backend. Run `npm run build` when done to refresh `static/` for the FastAPI-served version.
+Open the Vite dev server at [http://localhost:5173](http://localhost:5173) — `/api` and `/r` requests are proxied to the backend. Run `npm run build` when done to refresh `backend/static/` for the FastAPI-served version.
 
 ## API
 
@@ -81,26 +98,33 @@ Open the Vite dev server at [http://localhost:5173](http://localhost:5173) — `
 
 **Portfolio** — `GET/PUT /api/portfolio/me`, `POST /api/portfolio/me/works`, `PUT/DELETE /api/portfolio/me/works/{id}`, public: `GET /api/portfolio/{username}` and page at `/u/{username}`
 
-Everything is stored in `shorty.db` (SQLite) next to `main.py`.
+Everything is stored in `backend/shorty.db` (SQLite).
 
 ## Environment variables
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `SECRET_KEY` | in production | Signs session cookies (defaults to a dev value locally) |
+| `SECRET_KEY` | in production | Signs session cookies + email verification/reset tokens (defaults to a dev value locally) |
+| `APP_BASE_URL` | in production | Public base URL used to build email links, e.g. `https://shorty.up.railway.app` (defaults to `http://localhost:8000`) |
+| `SENDBYTE_API_KEY` | for emails | [SendByte](https://sendbyte.africa) API key (`sk_live_…` / `sk_test_…`). When unset, verification/reset emails are printed to the server console instead of sent (fine for local dev) |
+| `EMAIL_FROM` | for emails | Sender address, e.g. `Stashly <noreply@yourdomain>` (must be a domain you've verified in SendByte for live keys) |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | optional | Enables "Continue with Google" (add `https://your-domain/api/auth/google/callback` as an authorized redirect URI in Google Cloud Console) |
+
+**Email verification & password reset:** New signups get a verification email (they can use the app immediately; an unverified banner shows until they confirm). "Forgot password?" on the login page sends a reset link. Both use signed, time-limited tokens (verify: 24h, reset: 1h). With no `SENDBYTE_API_KEY` set, the email body — including the link — is logged to the server console so you can test the flow locally.
 
 ## Deployment
 
 This repo supports either Render or Railway — pick whichever you prefer.
 
+This is a monorepo: the frontend (`frontend/`) builds into `backend/static/`, and only the backend is served. Both `nixpacks.toml` and `render.yaml` install Python deps from `backend/requirements.txt`, build the frontend, then start the backend from `backend/`.
+
 ### Railway
 
-Uses [`railway.json`](railway.json), built via Nixpacks (which natively supports `uv.lock`, no `requirements.txt` needed):
+Uses [`nixpacks.toml`](nixpacks.toml) (install + build) and [`railway.json`](railway.json) (start command):
 
 1. Push this repo to GitHub
 2. On Railway, create a new project and link the repo
-3. Railway picks up `railway.json` automatically (start: `uvicorn main:app --host 0.0.0.0 --port $PORT`)
+3. Nixpacks installs `backend/requirements.txt` + builds the frontend; start: `cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT`
 
 ### Render
 
@@ -108,13 +132,15 @@ Uses [`render.yaml`](render.yaml):
 
 1. Push this repo to GitHub
 2. On Render, create a new Web Service and connect the repo
-3. Render picks up `render.yaml` automatically (build: `pip install -r requirements.txt`, start: `uvicorn main:app --host 0.0.0.0 --port $PORT`)
+3. Build: installs backend deps + builds frontend; start: `cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT`
 
-If you update dependencies, regenerate `requirements.txt` (only needed for Render):
+If you update dependencies, regenerate `requirements.txt` from inside `backend/`:
 
 ```bash
-uv export --no-hashes --no-dev -o requirements.txt
+cd backend && uv export --no-hashes --no-dev -o requirements.txt
 ```
+
+> **Note:** The deploy configs were updated for the new `backend/`/`frontend/` split but not yet verified on a live deploy. If the first Railway build has trouble finding Python deps, the simplest fix is setting the service's build to run from the repo root (default) — the configs assume that.
 
 ## License
 
