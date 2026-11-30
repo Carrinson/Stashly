@@ -1,0 +1,106 @@
+# Deploying Stashly on Pxxl
+
+Stashly is a **monorepo with a two-language build**: the React frontend (`frontend/`) compiles
+into `backend/static/`, and only the FastAPI backend is served. The build therefore needs
+**both Node and Python** available in one service.
+
+> `backend/static/` is gitignored, so the frontend build is **load-bearing**. If `npm run build`
+> doesn't run, the directory won't exist and the backend won't even start — see Troubleshooting.
+
+---
+
+## 1. Create the service
+
+Connect the GitHub repo (`Carrinson/Shorty`), branch `main`, and set:
+
+**Build command**
+```
+pip install -r backend/requirements.txt && cd frontend && npm ci && npm run build
+```
+
+**Start command**
+```
+cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT
+```
+
+Two things that are not optional: `--host 0.0.0.0` (binding `127.0.0.1` makes the container
+unreachable) and `--port $PORT` (the platform chooses the port).
+
+---
+
+## 2. Environment variables
+
+| Variable | Required | Value |
+|---|---|---|
+| `SECRET_KEY` | **yes** | Generate: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| `APP_BASE_URL` | **yes** | Your live URL, e.g. `https://stashly.ng` — no trailing slash |
+| `SENDBYTE_API_KEY` | optional | SendByte key (`sk_test_…` / `sk_live_…`). Unset = emails print to the server log |
+| `EMAIL_FROM` | optional | `Stashly <noreply@yourdomain>` (domain must be verified in SendByte for live keys) |
+| `GOOGLE_CLIENT_ID` | optional | Enables "Continue with Google" (needs the secret too) |
+| `GOOGLE_CLIENT_SECRET` | optional | " |
+| `DATABASE_URL` | optional | Defaults to SQLite. Postgres: `postgresql+psycopg://user:pass@host:5432/dbname` |
+
+Never commit a `.env` — the host's env vars take precedence over it anyway. See `.env.example`.
+
+**`SECRET_KEY` is enforced:** the app refuses to boot if it's unset while `APP_BASE_URL` points at
+a non-local host, rather than silently running with a forgeable dev key.
+
+Since the domain already lives on Pxxl, set `APP_BASE_URL` to the final domain on the **first**
+deploy — email verification and password-reset links will then be correct immediately.
+
+---
+
+## 3. Custom domain + Google OAuth
+
+1. Attach the domain in Pxxl and let it issue HTTPS.
+2. Set `APP_BASE_URL` to that domain (redeploy if you change it).
+3. If using Google sign-in, add this to **Authorized redirect URIs** in Google Cloud Console:
+   ```
+   https://yourdomain/api/auth/google/callback
+   ```
+
+---
+
+## 4. Post-deploy checks
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://yourdomain/          # 200, landing page
+curl -s -o /dev/null -w "%{http_code}\n" https://yourdomain/login     # 200, SPA fallback
+curl -s https://yourdomain/api/auth/providers                         # {"google":false} or true
+```
+Then in a browser: sign up, shorten a link, open its QR, visit `/u/<your-username>`.
+
+With no `SENDBYTE_API_KEY`, the verification email is printed to the **service logs** — grab the
+link from there to test the flow before wiring up real email.
+
+---
+
+## 5. Troubleshooting
+
+| Symptom in the log | Cause | Fix |
+|---|---|---|
+| `npm: not found` / `node: not found` | Builder has no Node | Pxxl can't do the dual build — see Fallbacks |
+| `RuntimeError: Directory 'static' does not exist` | Frontend build didn't run or failed | Check the build command ran `npm run build`; it must finish before start |
+| `ModuleNotFoundError: No module named 'config'` (or `email_service`) | A needed file wasn't committed | `git status`, commit the untracked file, push |
+| `RuntimeError: SECRET_KEY is not set, but APP_BASE_URL looks like a live deployment` | Working as designed | Set `SECRET_KEY` |
+| `No such file or directory: backend/requirements.txt` | Build ran from the wrong directory | Build must run from the repo root |
+| Builds fine, then 502 / timeout | Not bound to `0.0.0.0:$PORT` | Use the start command exactly as above |
+| Emails never arrive | `SENDBYTE_API_KEY` unset | Expected — they're in the logs. Set the key to send for real |
+| Users/links vanish after a deploy | SQLite on an ephemeral filesystem | Expected — attach a volume or move to Postgres (§6) |
+
+### Fallbacks if the dual build won't work
+
+1. **Two services** — a static site serving `frontend/dist` plus a Python API service. Needs CORS
+   enabled on the backend and a configurable API base URL in the frontend (small change).
+2. **Render** — `render.yaml` in this repo is already correct for this layout.
+
+---
+
+## 6. Known limitation: data persistence
+
+The default SQLite database lives at `backend/shorty.db` on the container filesystem, which most
+platforms wipe on every redeploy. **Accounts, links and bookmarks will reset.**
+
+Fine for a first deploy. To make it durable, attach a persistent volume, or provision managed
+Postgres and set `DATABASE_URL` — that's config-only, no code change, because the database URL is
+read from the environment in `backend/config.py`. Postgres also needs the `psycopg` driver added.

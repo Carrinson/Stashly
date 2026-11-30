@@ -114,7 +114,8 @@ Everything is stored in `backend/shorty.db` (SQLite).
 
 ## Deployment
 
-This repo supports either Render or Railway — pick whichever you prefer.
+Deployable on **Pxxl**, **Render** or **Railway**.
+For Pxxl (recommended — step-by-step commands, env vars and a troubleshooting table): see **[PXXL_DEPLOY.md](PXXL_DEPLOY.md)**.
 
 This is a monorepo: the frontend (`frontend/`) builds into `backend/static/`, and only the backend is served. Both `nixpacks.toml` and `render.yaml` install Python deps from `backend/requirements.txt`, build the frontend, then start the backend from `backend/`.
 
