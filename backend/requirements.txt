@@ -65,7 +65,9 @@ pydantic==2.13.4
 pydantic-core==2.46.4
     # via pydantic
 python-dotenv==1.2.2
-    # via uvicorn
+    # via
+    #   claude-test
+    #   uvicorn
 pyyaml==6.0.3
     # via uvicorn
 segno==1.6.6

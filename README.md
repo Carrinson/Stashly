@@ -104,7 +104,7 @@ Everything is stored in `backend/shorty.db` (SQLite).
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `SECRET_KEY` | in production | Signs session cookies + email verification/reset tokens (defaults to a dev value locally) |
+| `SECRET_KEY` | **required in production** | Signs session cookies + email verification/reset tokens. Locally it falls back to an insecure dev key (with a warning). The app **refuses to start** if this is unset while `APP_BASE_URL` points at a non-local host. Generate one with `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
 | `APP_BASE_URL` | in production | Public base URL used to build email links, e.g. `https://shorty.up.railway.app` (defaults to `http://localhost:8000`) |
 | `SENDBYTE_API_KEY` | for emails | [SendByte](https://sendbyte.africa) API key (`sk_live_…` / `sk_test_…`). When unset, verification/reset emails are printed to the server console instead of sent (fine for local dev) |
 | `EMAIL_FROM` | for emails | Sender address, e.g. `Stashly <noreply@yourdomain>` (must be a domain you've verified in SendByte for live keys) |

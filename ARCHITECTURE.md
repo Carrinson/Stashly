@@ -493,7 +493,7 @@ Two things that are easy to get wrong:
 | **Open redirect** | Any shortener can be used to disguise phishing links | Inherent to the category; mitigations are domain blocklists / Safe Browsing lookups |
 | **Tokens are replayable until expiry** | A leaked reset link works more than once within the hour | Store single-use tokens server-side |
 | **Emails not tested against live SendByte** | First production send is unproven | Send one with a `sk_test_` sandbox key |
-| **`SECRET_KEY` has a dev default** | If it ships unset, session cookies and reset tokens are forgeable | Fail fast on boot when unset in production |
+| ~~**`SECRET_KEY` has a dev default**~~ | **Fixed.** The app now refuses to boot if `SECRET_KEY` is unset while `APP_BASE_URL` points at a non-local host, and warns in dev | — |
 
 ---
 

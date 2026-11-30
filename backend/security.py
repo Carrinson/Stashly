@@ -8,7 +8,30 @@ from sqlmodel import Session
 from db import get_session
 from models import User
 
-SECRET_KEY = os.environ.get("SECRET_KEY", "dev-secret-change-me")
+_DEV_SECRET = "dev-secret-change-me"
+
+# Treat it as production when APP_BASE_URL points somewhere that isn't local.
+# That var has to be set on the host anyway (email links need it), so this
+# needs no extra flag to remember.
+_base_url = os.environ.get("APP_BASE_URL", "")
+_IS_PRODUCTION = bool(_base_url) and not any(
+    host in _base_url for host in ("localhost", "127.0.0.1", "0.0.0.0")
+)
+
+SECRET_KEY = os.environ.get("SECRET_KEY") or ""
+if not SECRET_KEY:
+    if _IS_PRODUCTION:
+        raise RuntimeError(
+            "SECRET_KEY is not set, but APP_BASE_URL looks like a live deployment "
+            f"({_base_url!r}). Session cookies and password-reset tokens would be "
+            "forgeable. Set SECRET_KEY on the host - generate one with: "
+            'python -c "import secrets; print(secrets.token_urlsafe(48))"'
+        )
+    SECRET_KEY = _DEV_SECRET
+    print(
+        "[warning] SECRET_KEY is not set - using an insecure development key. "
+        "Never deploy like this."
+    )
 SESSION_MAX_AGE = 60 * 60 * 24 * 30  # 30 days
 COOKIE_NAME = "shorty_session"
 
