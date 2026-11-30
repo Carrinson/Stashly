@@ -12,6 +12,7 @@ wheels/
 # Environment variables / secrets
 .env
 .env.*
+!.env.example
 shorty.db
 
 # Frontend
