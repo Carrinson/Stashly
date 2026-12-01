@@ -1,11 +1,14 @@
 # Deploying Stashly on Pxxl
 
-Stashly is a **monorepo with a two-language build**: the React frontend (`frontend/`) compiles
-into `backend/static/`, and only the FastAPI backend is served. The build therefore needs
-**both Node and Python** available in one service.
+Stashly is a monorepo: the React frontend (`frontend/`) compiles into `backend/static/`, and the
+FastAPI backend serves both the API and that compiled SPA from a single origin.
 
-> `backend/static/` is gitignored, so the frontend build is **load-bearing**. If `npm run build`
-> doesn't run, the directory won't exist and the backend won't even start — see Troubleshooting.
+Building it would need **Node and Python in the same service**. Pxxl gives each service one
+runtime, and Dockerfile deploys (which would solve it) need a paid plan — so on the free tier
+**`backend/static/` is committed to the repo** and the host only runs Python.
+
+> Consequence: the committed build can go stale. **Rebuild and commit `backend/static/` after any
+> frontend change** — see the warning in §1.
 
 ---
 
@@ -118,11 +121,14 @@ link from there to test the flow before wiring up real email.
 | Emails never arrive | `SENDBYTE_API_KEY` unset | Expected — they're in the logs. Set the key to send for real |
 | Users/links vanish after a deploy | SQLite on an ephemeral filesystem | Expected — attach a volume or move to Postgres (§6) |
 
-### Fallbacks if the dual build won't work
+### Other hosts
 
-1. **Two services** — a static site serving `frontend/dist` plus a Python API service. Needs CORS
-   enabled on the backend and a configurable API base URL in the frontend (small change).
-2. **Render** — `render.yaml` in this repo is already correct for this layout.
+- **Render** — buildpacks there can run `npm`, so it can build the frontend itself; `render.yaml`
+  is committed and configured for that.
+- **Any Docker host** — the committed [`Dockerfile`](Dockerfile) builds the frontend with Node and
+  serves it with Python in one image (verified locally end to end).
+
+In both cases you could stop committing `backend/static/` and re-add it to `.gitignore`.
 
 ---
 
