@@ -6,6 +6,7 @@
 
 # local virtualenvs / caches
 .venv
+**/.venv
 **/__pycache__
 *.py[oc]
 

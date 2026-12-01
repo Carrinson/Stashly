@@ -9,48 +9,51 @@ into `backend/static/`, and only the FastAPI backend is served. The build theref
 
 ---
 
-## 1. Create the service — use the **Dockerfile** source
+## 1. Create the service (free tier — no Node, no Docker)
 
-Pxxl gives each service a single runtime, and its Python builder has **no `npm`**:
+Pxxl gives each service one runtime, and its Python builder has **no `npm`**:
 
 ```
 sh: npm: not found
 Build failed after 1.9s (exit code 127)
 ```
 
-So a buildpack deploy cannot build the frontend. Pick **Dockerfile** as the deploy source instead
-— the repo root has a multi-stage [`Dockerfile`](Dockerfile) that uses Node to build the SPA, then
-Python to serve it, in one service.
+Docker would solve it, but **Dockerfile deploys require a paid Pxxl plan**. So on the free tier the
+compiled frontend is **committed to the repo** (`backend/static/`) and the host only runs Python.
 
 | Setting | Value |
 |---|---|
-| Deploy source | **Dockerfile** |
-| Base directory | repo root (where the `Dockerfile` lives) |
-| Build / start commands | **leave empty** — the image defines them |
-| Port | the container listens on `$PORT`, falling back to 8000 |
+| Deploy source | GitHub repo, **Python** |
+| Base directory | repo root |
+| Build command | `pip install -r requirements.txt` |
+| Start command | `cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT` |
+| Port | `3000` (the app honours `$PORT`, falling back to 3000) |
 
-Staying on one service matters here: short links (`/r/<code>`) are served by the backend, so
-splitting the frontend onto its own host would put your short links on the wrong domain.
+`--host 0.0.0.0` and `--port $PORT` are both mandatory: binding `127.0.0.1`, or a fixed port, makes
+the container unreachable.
 
-Notes:
+> ### ⚠️ The one rule this creates
+> `backend/static/` is a build artifact in git. **After any frontend change you must rebuild and
+> commit it**, or the deploy serves a stale UI:
+> ```bash
+> cd frontend && npm run build
+> git add backend/static && git commit -m "rebuild frontend"
+> ```
+> `.gitattributes` marks those files `-text` so Git never rewrites their line endings.
 
-- With a Dockerfile present, Pxxl ignores `pxxl.toml`'s `[build]`, `[packages]` and `[env]`
-  sections. Environment variables are still set on the service (§2).
-- Pxxl does **not** read `.python-version` or `runtime.txt` — it defaults to Python 3.12. The
-  Dockerfile pins `python:3.13-slim`, so that no longer matters.
-- `.dockerignore` keeps `.env`, `.venv`, `node_modules` and any local `shorty.db` out of the image.
+### If you later move to a paid plan (or another host)
 
-### On platforms that do provide Node (e.g. Render)
+The repo keeps a multi-stage [`Dockerfile`](Dockerfile) that builds the frontend with Node and
+serves it with Python in one service — tested locally end to end. Then you can re-ignore
+`backend/static/` and stop committing build output. Choose **Dockerfile** as the deploy source
+("You want Pxxl to build your Dockerfile"); build/start commands are then ignored.
 
-A plain buildpack deploy works there — this is what `render.yaml` uses:
+Render's buildpacks can also run `npm`, which is what `render.yaml` assumes:
 
 ```
 build: pip install -r backend/requirements.txt && cd frontend && npm ci && npm run build
 start: cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT
 ```
-
-`--host 0.0.0.0` and `--port $PORT` are both mandatory: binding `127.0.0.1`, or a fixed port,
-makes the container unreachable.
 
 ---
 
@@ -106,8 +109,8 @@ link from there to test the flow before wiring up real email.
 | Symptom in the log | Cause | Fix |
 |---|---|---|
 | `project creation failed: language required` | No language manifest at the repo root (everything is under `backend/`/`frontend/`) | Root `requirements.txt` + `Procfile` are committed for this. Pull latest; if asked, pick **Python** |
-| `npm: not found` / `node: not found` (exit 127) | **Confirmed on Pxxl** — its Python builder has no Node | Switch the deploy source to **Dockerfile** (§1) |
-| `RuntimeError: Directory 'static' does not exist` | Frontend build didn't run or failed | Check the build command ran `npm run build`; it must finish before start |
+| `npm: not found` / `node: not found` (exit 127) | **Confirmed on Pxxl** - its Python builder has no Node | Don't run `npm` in the build. The compiled frontend is committed; build command is just `pip install -r requirements.txt` |
+| `RuntimeError: Directory 'static' does not exist` | `backend/static/` missing from the repo | It is committed now - check it wasn't re-ignored, rebuild and commit it |
 | `ModuleNotFoundError: No module named 'config'` (or `email_service`) | A needed file wasn't committed | `git status`, commit the untracked file, push |
 | `RuntimeError: SECRET_KEY is not set, but APP_BASE_URL looks like a live deployment` | Working as designed | Set `SECRET_KEY` |
 | `No such file or directory: backend/requirements.txt` | Build ran from the wrong directory | Build must run from the repo root |

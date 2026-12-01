@@ -23,7 +23,8 @@ RUN cd frontend && npm run build
 FROM python:3.13-slim AS runtime
 
 # unbuffered so uvicorn logs (and the email console fallback) reach the platform live
-ENV PYTHONUNBUFFERED=1 \
+ENV PORT=3000 \
+    PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1
 
@@ -39,7 +40,7 @@ COPY --from=frontend /app/backend/static ./backend/static
 
 WORKDIR /app/backend
 
-EXPOSE 8000
+EXPOSE 3000
 
 # shell form so ${PORT} (set by the platform) is expanded at runtime
-CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT:-3000}"]

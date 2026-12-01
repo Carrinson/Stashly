@@ -17,7 +17,11 @@ shorty.db
 
 # Frontend
 node_modules/
-static/
+
+# NOTE: backend/static (the compiled SPA) IS committed on purpose.
+# Pxxl's free tier has no Node in the Python builder and Docker needs a paid plan,
+# so the build output ships in git and the host only has to run pip + uvicorn.
+# After ANY frontend change: cd frontend && npm run build, then commit backend/static.
 
 # Test artifacts
 cookies*.txt

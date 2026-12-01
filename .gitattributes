@@ -1,0 +1,4 @@
+# The compiled SPA in backend/static is a build artifact that is committed on purpose
+# (the deploy host has no Node). Treat it as binary so Git never rewrites line endings,
+# which would make the committed bytes differ from what Vite produced.
+backend/static/** -text
