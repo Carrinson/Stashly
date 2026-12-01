@@ -1,0 +1,18 @@
+# Pxxl build configuration.
+#
+# Base directory is the repo root (the default), which is where the root
+# requirements.txt lives - it delegates to backend/requirements.txt, and that
+# combination is already proven to install correctly on Pxxl.
+#
+# There is deliberately no buildCommand: the compiled frontend is committed in
+# backend/static/, so nothing needs building on the host (Pxxl's Python builder
+# has no npm).
+#
+# NOTE: dashboard settings override this file. If a stale build command is set on
+# the service, clear it or it will keep winning.
+
+[build]
+pythonVersion = "3.13"
+installCommand = "pip install -r requirements.txt"
+startCommand = "cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT"
+port = 3000

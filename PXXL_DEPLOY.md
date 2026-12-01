@@ -12,7 +12,7 @@ runtime, and Dockerfile deploys (which would solve it) need a paid plan — so o
 
 ---
 
-## 1. Create the service (free tier — no Node, no Docker)
+## 1. Configure the service — step by step (Python, free tier)
 
 Pxxl gives each service one runtime, and its Python builder has **no `npm`**:
 
@@ -21,23 +21,74 @@ sh: npm: not found
 Build failed after 1.9s (exit code 127)
 ```
 
-Docker would solve it, but **Dockerfile deploys require a paid Pxxl plan**. So on the free tier the
-compiled frontend is **committed to the repo** (`backend/static/`) and the host only runs Python.
+Docker would fix that, but Dockerfile deploys need a **paid plan**. So on the free tier the
+compiled frontend is **committed** (`backend/static/`) and the host only runs Python — no Node
+step at all.
 
-| Setting | Value |
-|---|---|
-| Deploy source | GitHub repo, **Python** |
-| Base directory | repo root |
-| Build command | `pip install -r requirements.txt` |
-| Start command | `cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT` |
-| Port | `3000` (the app honours `$PORT`, falling back to 3000) |
+### Steps
 
-`--host 0.0.0.0` and `--port $PORT` are both mandatory: binding `127.0.0.1`, or a fixed port, makes
-the container unreachable.
+1. **Push first.** Pxxl builds from GitHub, so nothing below takes effect until `main` is pushed.
+   ```bash
+   git status            # should be clean
+   git push origin main
+   ```
 
-> ### ⚠️ The one rule this creates
-> `backend/static/` is a build artifact in git. **After any frontend change you must rebuild and
-> commit it**, or the deploy serves a stale UI:
+2. **Open Deploy** and, where it asks where your code comes from, choose the **GitHub repo**
+   (`Carrinson/Shorty`) — *not* "Dockerfile" or "Docker image". Select branch **`main`**.
+
+3. **Language: Python.** It should be detected automatically, because the repo root has a
+   `requirements.txt`. If it still asks (the earlier *"language required"* error), pick **Python**
+   manually.
+
+4. **Base directory: leave as the repo root.** Don't set it to `backend` — the install command
+   below expects the root, and that combination is already proven to work on Pxxl.
+
+5. **Build configuration** — set these two, and **delete anything already there**:
+
+   | Field | Value |
+   |---|---|
+   | Install / build command | `pip install -r requirements.txt` |
+   | Start command | `cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT` |
+   | Port | `3000` |
+
+   > **Important:** if the service already has the old command containing
+   > `npm ci && npm run build`, **remove it**. Dashboard settings override `pxxl.toml`, so a stale
+   > command will keep failing with `exit 127`.
+
+   `--host 0.0.0.0` and `--port $PORT` are both mandatory — binding `127.0.0.1`, or a fixed port,
+   makes the container unreachable.
+
+6. **Add the environment variables** (§2). At minimum `SECRET_KEY` and `APP_BASE_URL`. The app
+   deliberately **refuses to boot** if `SECRET_KEY` is missing while `APP_BASE_URL` is non-local.
+
+7. **Deploy**, then watch the log. You want to see `pip install` finish and then:
+   ```
+   INFO:     Uvicorn running on http://0.0.0.0:<port>
+   INFO:     Application startup complete.
+   ```
+   If anything goes wrong, §5 maps the common log messages to fixes.
+
+8. **Attach your domain** (§3) and set `APP_BASE_URL` to it so email links are correct.
+
+### Optional: keep the config in the repo
+
+[`pxxl.toml`](pxxl.toml) declares the same settings, so a rebuilt service picks them up without
+re-typing:
+
+```toml
+[build]
+pythonVersion = "3.13"
+installCommand = "pip install -r requirements.txt"
+startCommand = "cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT"
+port = 3000
+```
+
+Dashboard values win over this file, and secrets must **never** go in it (it's committed) — put
+them in the dashboard's environment variables.
+
+> ### ⚠️ The one rule this setup creates
+> `backend/static/` is a build artifact in git. **After any frontend change, rebuild and commit
+> it**, or the deploy serves a stale UI:
 > ```bash
 > cd frontend && npm run build
 > git add backend/static && git commit -m "rebuild frontend"
@@ -47,16 +98,10 @@ the container unreachable.
 ### If you later move to a paid plan (or another host)
 
 The repo keeps a multi-stage [`Dockerfile`](Dockerfile) that builds the frontend with Node and
-serves it with Python in one service — tested locally end to end. Then you can re-ignore
-`backend/static/` and stop committing build output. Choose **Dockerfile** as the deploy source
-("You want Pxxl to build your Dockerfile"); build/start commands are then ignored.
-
-Render's buildpacks can also run `npm`, which is what `render.yaml` assumes:
-
-```
-build: pip install -r backend/requirements.txt && cd frontend && npm ci && npm run build
-start: cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT
-```
+serves it with Python in one service (verified locally end to end). Choose **Dockerfile** as the
+deploy source — build/start commands are then ignored, since the image defines them. Render's
+buildpacks can also run `npm`, which is what `render.yaml` assumes. In either case you could stop
+committing `backend/static/`.
 
 ---
 
