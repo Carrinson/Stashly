@@ -9,24 +9,48 @@ into `backend/static/`, and only the FastAPI backend is served. The build theref
 
 ---
 
-## 1. Create the service
+## 1. Create the service — use the **Dockerfile** source
 
-Connect the GitHub repo (`Carrinson/Shorty`), branch `main`, and set:
+Pxxl gives each service a single runtime, and its Python builder has **no `npm`**:
 
-> **Stack detection:** the repo root carries a `requirements.txt` that simply does `-r backend/requirements.txt`, plus a `Procfile`. They exist so the platform recognises this as a Python project — the real dependency list stays in `backend/` with no duplication. If the UI still asks, choose **Python** manually.
-
-**Build command**
 ```
-pip install -r backend/requirements.txt && cd frontend && npm ci && npm run build
+sh: npm: not found
+Build failed after 1.9s (exit code 127)
 ```
 
-**Start command**
+So a buildpack deploy cannot build the frontend. Pick **Dockerfile** as the deploy source instead
+— the repo root has a multi-stage [`Dockerfile`](Dockerfile) that uses Node to build the SPA, then
+Python to serve it, in one service.
+
+| Setting | Value |
+|---|---|
+| Deploy source | **Dockerfile** |
+| Base directory | repo root (where the `Dockerfile` lives) |
+| Build / start commands | **leave empty** — the image defines them |
+| Port | the container listens on `$PORT`, falling back to 8000 |
+
+Staying on one service matters here: short links (`/r/<code>`) are served by the backend, so
+splitting the frontend onto its own host would put your short links on the wrong domain.
+
+Notes:
+
+- With a Dockerfile present, Pxxl ignores `pxxl.toml`'s `[build]`, `[packages]` and `[env]`
+  sections. Environment variables are still set on the service (§2).
+- Pxxl does **not** read `.python-version` or `runtime.txt` — it defaults to Python 3.12. The
+  Dockerfile pins `python:3.13-slim`, so that no longer matters.
+- `.dockerignore` keeps `.env`, `.venv`, `node_modules` and any local `shorty.db` out of the image.
+
+### On platforms that do provide Node (e.g. Render)
+
+A plain buildpack deploy works there — this is what `render.yaml` uses:
+
 ```
-cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT
+build: pip install -r backend/requirements.txt && cd frontend && npm ci && npm run build
+start: cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT
 ```
 
-Two things that are not optional: `--host 0.0.0.0` (binding `127.0.0.1` makes the container
-unreachable) and `--port $PORT` (the platform chooses the port).
+`--host 0.0.0.0` and `--port $PORT` are both mandatory: binding `127.0.0.1`, or a fixed port,
+makes the container unreachable.
 
 ---
 
@@ -82,7 +106,7 @@ link from there to test the flow before wiring up real email.
 | Symptom in the log | Cause | Fix |
 |---|---|---|
 | `project creation failed: language required` | No language manifest at the repo root (everything is under `backend/`/`frontend/`) | Root `requirements.txt` + `Procfile` are committed for this. Pull latest; if asked, pick **Python** |
-| `npm: not found` / `node: not found` | Builder has no Node | Pxxl can't do the dual build — see Fallbacks |
+| `npm: not found` / `node: not found` (exit 127) | **Confirmed on Pxxl** — its Python builder has no Node | Switch the deploy source to **Dockerfile** (§1) |
 | `RuntimeError: Directory 'static' does not exist` | Frontend build didn't run or failed | Check the build command ran `npm run build`; it must finish before start |
 | `ModuleNotFoundError: No module named 'config'` (or `email_service`) | A needed file wasn't committed | `git status`, commit the untracked file, push |
 | `RuntimeError: SECRET_KEY is not set, but APP_BASE_URL looks like a live deployment` | Working as designed | Set `SECRET_KEY` |
