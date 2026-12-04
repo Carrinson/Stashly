@@ -25,7 +25,7 @@ export default function Landing() {
         </span>
         <span className="landing-nav-cta">
           <Link to="/login" className="nav-item">Log in</Link>
-          <Link to="/login" className="btn btn-primary">Get started</Link>
+          <Link to="/login" className="btn btn-primary">Sign up</Link>
         </span>
       </nav>
 

@@ -72,7 +72,10 @@ main {
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 28px clamp(16px, 4vw, 72px) 80px;
+  /* One source of truth for the page gutter. Full-bleed bands break out of
+     `main` by negating this, so the two values must never drift apart. */
+  --gutter: clamp(16px, 4vw, 72px);
+  padding: 28px var(--gutter) 80px;
 }
 
 .narrow {
@@ -1183,6 +1186,12 @@ tr.expired .cell-original {
   gap: 8px;
 }
 
+/* the nav button is the one place width is tight; never let it wrap to two
+   lines, shrink it instead */
+.landing-nav-cta .btn {
+  white-space: nowrap;
+}
+
 .hero {
   padding: 80px 0 60px;
   display: flex;
@@ -1311,9 +1320,10 @@ tr.expired .cell-original {
 /* alternating band tint (matches the "Three steps in" band) */
 .band-alt {
   background: #242221;
-  margin: 0 calc(-1 * clamp(16px, 4vw, 72px));
-  padding-left: clamp(16px, 4vw, 72px);
-  padding-right: clamp(16px, 4vw, 72px);
+  margin-left: calc(-1 * var(--gutter));
+  margin-right: calc(-1 * var(--gutter));
+  padding-left: var(--gutter);
+  padding-right: var(--gutter);
 }
 
 .band-head {
@@ -1601,7 +1611,8 @@ tr.expired .cell-original {
 
 @media (max-width: 620px) {
   main {
-    padding: 18px 14px 56px;
+    --gutter: 14px;
+    padding: 18px var(--gutter) 56px;
   }
 
   /* ---- app bar: logo left, hamburger right, menu drops below ---- */
@@ -1756,8 +1767,29 @@ tr.expired .cell-original {
     grid-template-columns: 1fr;
   }
 
+  /* ---- landing nav ---- */
+  .landing-nav-cta {
+    gap: 2px;
+  }
+
+  .landing-nav-cta .btn {
+    padding: 9px 15px;
+    font-size: 13.5px;
+  }
+
+  .landing-nav-cta .nav-item {
+    padding: 9px 10px;
+    font-size: 13.5px;
+  }
+
+  /* padding-top/bottom, NOT the `padding` shorthand: .band-alt breaks out of
+     `main` with a negative horizontal margin and re-adds the gutter as
+     padding-left/right. A shorthand here resets those to 0, so the band keeps
+     the negative margin with nothing compensating and its text hangs off both
+     edges of the screen. */
   .section-band {
-    padding: 44px 0;
+    padding-top: 44px;
+    padding-bottom: 44px;
   }
 
   .band-head h2 {
