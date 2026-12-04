@@ -47,7 +47,8 @@ step at all.
 
    | Field | Value |
    |---|---|
-   | Install / build command | `pip install -r requirements.txt` |
+   | Install command | `pip install -r requirements.txt` |
+   | Build command | **leave empty** - nothing to build, the frontend is committed |
    | Start command | `cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT` |
    | Port | `3000` |
 
@@ -157,7 +158,7 @@ link from there to test the flow before wiring up real email.
 | Symptom in the log | Cause | Fix |
 |---|---|---|
 | `project creation failed: language required` | No language manifest at the repo root (everything is under `backend/`/`frontend/`) | Root `requirements.txt` + `Procfile` are committed for this. Pull latest; if asked, pick **Python** |
-| `npm: not found` / `node: not found` (exit 127) | **Confirmed on Pxxl** - its Python builder has no Node | Don't run `npm` in the build. The compiled frontend is committed; build command is just `pip install -r requirements.txt` |
+| `npm: not found` / `node: not found` (exit 127) | **Confirmed on Pxxl** - its Python builder has no Node | Don't run `npm` anywhere. The compiled frontend is committed, so the install command is just `pip install -r requirements.txt` and the build command stays empty |
 | `RuntimeError: Directory 'static' does not exist` | `backend/static/` missing from the repo | It is committed now - check it wasn't re-ignored, rebuild and commit it |
 | `ModuleNotFoundError: No module named 'config'` (or `email_service`) | A needed file wasn't committed | `git status`, commit the untracked file, push |
 | `RuntimeError: SECRET_KEY is not set, but APP_BASE_URL looks like a live deployment` | Working as designed | Set `SECRET_KEY` |
@@ -177,11 +178,79 @@ In both cases you could stop committing `backend/static/` and re-add it to `.git
 
 ---
 
-## 6. Known limitation: data persistence
+## 6. Data persistence (Postgres)
 
-The default SQLite database lives at `backend/shorty.db` on the container filesystem, which most
-platforms wipe on every redeploy. **Accounts, links and bookmarks will reset.**
+By default the database is SQLite at `backend/shorty.db`, on the container filesystem - which Pxxl
+wipes on every redeploy. **Accounts, links and bookmarks reset each deploy.** Fine for a smoke
+test, not for anything real.
 
-Fine for a first deploy. To make it durable, attach a persistent volume, or provision managed
-Postgres and set `DATABASE_URL` — that's config-only, no code change, because the database URL is
-read from the environment in `backend/config.py`. Postgres also needs the `psycopg` driver added.
+**Pxxl's own managed database needs a paid plan - you don't need it.** `DATABASE_URL` can point at
+a database anywhere on the internet, so the database is hosted by someone else on their free tier
+and Pxxl just connects out to it. The app stays on the free plan.
+
+### Which free provider
+
+| | Free storage | Idle behaviour | Verdict |
+|---|---|---|---|
+| **Neon** | 1 GB per project | Compute suspends after 5 min idle, **wakes itself** on the next query (cold start of up to a few seconds) | **Recommended** |
+| **Supabase** | 500 MB | Project is **paused after 7 days of low activity** and needs a manual restore | Avoid for a low-traffic app |
+| **Railway** | trial credit | - | Fine if you already have credit |
+
+For a portfolio site that may go a week without visitors, Supabase's pause rule is exactly the
+failure you'd hit. Neon's suspend is invisible apart from a slow first request.
+
+### Steps
+
+1. **Create a Neon project** (no card required) and copy the connection string from the dashboard.
+
+2. **Set `DATABASE_URL`** on the Pxxl service to that string. Paste it exactly as given, including
+   `?sslmode=require` - all of these forms work, because the app rewrites the URL to the driver it
+   ships:
+
+   ```
+   postgres://user:pass@host/dbname
+   postgresql://user:pass@host/dbname?sslmode=require
+   postgresql+psycopg://user:pass@host/dbname
+   ```
+
+3. **Redeploy.** On first boot the app creates all six tables itself - there is no migration
+   command to run. The log shows normal startup:
+
+   ```
+   INFO:     Application startup complete.
+   ```
+
+4. **Verify it stuck.** Sign up, then **redeploy** and log in again with the same password. If the
+   account is still there, persistence is working.
+
+### What this changes
+
+| | SQLite (default) | Postgres (`DATABASE_URL` set) |
+|---|---|---|
+| Survives redeploy | **No** | **Yes** |
+| External service | none | one database |
+| More than one instance | no (file-per-container) | yes |
+| Local development | works out of the box | not needed |
+| Cost | free | free tier |
+
+Nothing else differs - the same code path serves both, and local dev stays on SQLite so you don't
+need a database server to boot the app.
+
+### Notes
+
+- **`psycopg` is already in `requirements.txt`** (v3, with the binary wheel), so the install needs
+  no change.
+- **Either Neon endpoint works.** The dashboard's default is the *pooled* (`-pooler`) host. Pooled
+  connections normally break psycopg's automatic prepared statements, so the app disables them -
+  see the comment in `backend/db.py`. The direct host is marginally faster; neither needs config.
+- **The first request after idle is slow.** Neon suspends compute after 5 minutes; the next query
+  wakes it. The engine is configured with `pool_pre_ping` so a connection killed by that suspend is
+  replaced instead of failing the request.
+- **`SECRET_KEY` must stay the same** across deploys. It signs session cookies; changing it logs
+  everyone out, even though their accounts now persist.
+- **Switching does not migrate existing data.** A Postgres database starts empty; anything created
+  while on SQLite stays in the (disposable) container. Switch before you have users you care about.
+- **Keep the connection string out of git.** It contains the password - it belongs in Pxxl's
+  environment variables, never in `pxxl.toml`.
+- **Schema changes are additive-only** (see `ARCHITECTURE.md` section 3) - columns get added on boot
+  and logged as `[db] migration: ...`. Renames, drops and backfills would need Alembic.

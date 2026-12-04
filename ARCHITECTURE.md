@@ -38,7 +38,7 @@ Stashly/
 |---|---|---|
 | **FastAPI** | Async, automatic OpenAPI docs at `/docs`, Pydantic validation built in, minimal boilerplate | **Django** — batteries-included (admin, ORM, auth) but far heavier for a small app; **Flask** — lighter but you assemble validation/docs/typing yourself |
 | **SQLModel** | One class is both the Pydantic model *and* the SQLAlchemy table — no duplicate schema definitions. Written by FastAPI's author, so it fits naturally | **Raw SQLAlchemy** — more powerful/mature, but you write ORM models *and* Pydantic schemas separately; **Tortoise ORM** — async-native; **raw SQL** — no dependency but manual mapping |
-| **SQLite** | Zero external service, single file, perfect for a small self-hosted app | **PostgreSQL** — needed for real multi-instance deploys (see §11) |
+| **SQLite, with Postgres supported** | SQLite needs no external service and is ideal locally; the URL is env-driven, so a real deploy points `DATABASE_URL` at managed **Postgres** and gets data that survives redeploys (§3) | **Postgres only** — one less code path, but it forces every contributor to run a database server to boot the app |
 | **uv** | Fast dependency resolution, lockfile-based reproducibility (and your stated preference) | pip + venv, Poetry, PDM |
 | **segno** | Pure-Python QR generation, no system dependencies, outputs SVG | `qrcode` + Pillow — needs Pillow (a C-extension image library) for raster output |
 
@@ -47,14 +47,25 @@ Stashly/
 ## 3. Database layer (`db.py`)
 
 ```python
-DATABASE_URL = "sqlite:///shorty.db"
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+DATABASE_URL = _normalise(DATABASE_URL)      # from config.py / the environment
+IS_SQLITE = DATABASE_URL.startswith("sqlite")
+
+if IS_SQLITE:
+    engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+else:
+    engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300)
 
 
 def get_session():
     with Session(engine) as session:
         yield session
 ```
+
+**The URL is read from the environment, so the dialect is a deploy-time choice.** Locally it stays SQLite; setting `DATABASE_URL` to a Postgres URL switches the whole app over with no code change. The engine arguments have to differ by dialect, though — the next three points are why.
+
+**`_normalise()` rewrites the URL.** Managed Postgres providers hand out URLs SQLAlchemy cannot use as-is: `postgres://` is not a registered dialect name at all (it raises `NoSuchModuleError`), and a bare `postgresql://` resolves to **psycopg2**, which this project does not install. Both are rewritten to `postgresql+psycopg://` (psycopg 3). This is worth doing in code rather than in the docs, because the provider's copy-paste URL is the one people will actually paste.
+
+**`pool_pre_ping` / `pool_recycle` are Postgres-only.** A managed Postgres closes connections that have been idle, and the pool does not notice — the next request to borrow a dead connection fails. `pool_pre_ping` issues a cheap liveness check on checkout and transparently replaces dead connections; `pool_recycle=300` retires them after five minutes anyway. Neither is meaningful for SQLite, which has no network layer to drop.
 
 **`check_same_thread: False`** — SQLite by default refuses to use a connection from a different thread than the one that created it. FastAPI runs sync endpoints in a threadpool, so requests land on different threads. This flag relaxes that check; it's safe here because SQLAlchemy's connection pool hands each request its own connection.
 
@@ -73,16 +84,32 @@ def list_bookmarks(session: Session = Depends(get_session), ...):
 ```python
 def init_db():
     SQLModel.metadata.create_all(engine)
-    # naive migrations: add columns that older databases are missing
-    with engine.connect() as conn:
-        link_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(link)"))]
-        if "owner_id" not in link_cols:
-            conn.execute(text("ALTER TABLE link ADD COLUMN owner_id INTEGER"))
-        ...
-        conn.commit()
+    inspector = inspect(engine)
+
+    def columns(table: str) -> set[str]:
+        if not inspector.has_table(table):
+            return set()
+        return {col["name"] for col in inspector.get_columns(table)}
+
+    pending: list[str] = []
+    if "owner_id" not in (link := columns("link")) and link:
+        pending.append('ALTER TABLE "link" ADD COLUMN "owner_id" INTEGER')
+    ...
+    with engine.begin() as conn:
+        for statement in pending:
+            conn.execute(text(statement))
+            print(f"[db] migration: {statement}", flush=True)
 ```
 
-`create_all` creates *missing tables* but never alters existing ones. Each version added columns to tables that already had data (v3 added `owner_id` to `link`, `section_id` to `bookmark`, `email_verified` to `user`, six contact columns to `profile`). This hand-rolled check reads the table schema via `PRAGMA table_info` and adds anything missing — so **your existing local database upgrades in place instead of being wiped**.
+`create_all` creates *missing tables* but never alters existing ones. Each version added columns to tables that already had data (v3 added `owner_id` to `link`, `section_id` to `bookmark`, `email_verified` to `user`, six contact columns to `profile`). This hand-rolled check reads the table schema and adds anything missing — so **an existing database upgrades in place instead of being wiped**.
+
+Three details make it work on Postgres as well as SQLite:
+
+- **SQLAlchemy's `inspect()` instead of `PRAGMA table_info`.** `PRAGMA` is SQLite-only syntax; against Postgres it is a syntax error, so the original version would have crashed on boot. The inspector asks each dialect in its own language (`information_schema` on Postgres) and returns the same answer.
+- **Every identifier is double-quoted.** `user` is a *reserved word* in Postgres, so `ALTER TABLE user ...` fails there while working fine in SQLite. `"user"` is valid in both.
+- **`DEFAULT FALSE`, not `DEFAULT 0`.** Postgres will not coerce an integer literal to `boolean`. SQLite has accepted the `FALSE` keyword since 3.23, so the stricter spelling is the portable one.
+
+The statements are collected into a list first and applied inside a single `engine.begin()` block, which commits once as a transaction (the old code called `conn.commit()` on a non-transactional `connect()`). The `flush=True` on the log line matters in production: stdout is block-buffered when it is not a terminal, so without it the migration lines never reach the host's deploy log — this was observed, not theorised.
 
 **Why this approach:** zero dependencies, runs automatically on startup, and for a solo project the whole migration history is ~12 readable lines.
 
@@ -487,7 +514,7 @@ Two things that are easy to get wrong:
 
 | Limitation | Impact | Fix |
 |---|---|---|
-| **SQLite on ephemeral disk** | Data resets on every redeploy (Railway/Render/Pxxl containers have no persistent FS by default) | Attach a volume, or switch to managed **Postgres** — SQLModel supports it with an env-driven `DATABASE_URL` + `psycopg`, and it's the prerequisite for running more than one instance |
+| ~~**SQLite on ephemeral disk**~~ | **Fixed.** Set `DATABASE_URL` to a managed Postgres URL and accounts, links and bookmarks survive redeploys. Left on SQLite, data still resets on every deploy — so this is now a configuration step, not a code limitation | — |
 | **Additive-only migrations** | Can't rename/drop columns or backfill | Adopt **Alembic** |
 | **No rate limiting** | Nothing stops bulk link creation, signup spam, or password-reset flooding | `slowapi` middleware on `/api/shorten`, `/signup`, `/password/forgot` |
 | **Open redirect** | Any shortener can be used to disguise phishing links | Inherent to the category; mitigations are domain blocklists / Safe Browsing lookups |
